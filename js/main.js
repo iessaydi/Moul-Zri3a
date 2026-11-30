@@ -238,7 +238,7 @@ function basketTotal(items = readBasket()) {
 }
 function deliveryDetails(subtotal) {
   const eligible = subtotal >= DELIVERY_MINIMUM;
-  const fee = eligible && subtotal <= FREE_DELIVERY_THRESHOLD ? DELIVERY_FEE : 0;
+  const fee = eligible && subtotal < FREE_DELIVERY_THRESHOLD ? DELIVERY_FEE : 0;
   return {eligible, fee, total: subtotal + fee};
 }
 function deliveryLine(details) {
@@ -337,8 +337,8 @@ function seoFor(view, params) {
     return {
       title: `${nameOf(category)} - ${t('livraison à Salé', 'التوصيل فسلا')} - ${brand}`,
       description: t(
-        `${nameOf(category)} dès ${lowest} chez Moul Zri3a : ${examples}... ${products.length} produits, livraison à Salé.`,
-        `${nameOf(category)} ابتداءً من ${lowest} عند مول الزريعة: ${examples}... ${products.length} منتوج، التوصيل فسلا.`
+        `${nameOf(category)} dès ${lowest} chez Moul Zri3a : ${examples}... ${products.length} produits à commander sur WhatsApp.`,
+        `${nameOf(category)} ابتداءً من ${lowest} عند مول الزريعة: ${examples}... ${products.length} منتوج، طلب عبر واتساب.`
       )
     };
   }
@@ -361,8 +361,8 @@ function seoFor(view, params) {
     title: t('Moul Zri3a - Zri3a, fruits secs, bonbons et snacks à Salé', 'مول الزريعة - زريعة، فواكه جافة، حلوى وسناكس فسلا'),
     socialTitle: t('Moul Zri3a - La petite pause croquante, à la marocaine', 'مول الزريعة - التگرميلة اللي كتعجبنا، على الطريقة المغربية'),
     description: t(
-      'Zri3a, fruits secs, bonbons, biscuits, chips, boissons et glaces chez Moul Zri3a à Salé. Commandez sur WhatsApp, livraison à Salé.',
-      'الزريعة، الفواكه الجافة، الحلوى، البسكويت، الشيبس، المشروبات والكلاص عند مول الزريعة فسلا. طلب عبر واتساب، التوصيل فسلا.'
+      'Zri3a, fruits secs, bonbons, biscuits, chips, boissons et glaces chez Moul Zri3a. Commandez sur WhatsApp, livraison à Salé.',
+      'الزريعة، الفواكه الجافة، الحلوى، البسكويت، الشيبس، المشروبات والكلاص عند مول الزريعة. طلب عبر واتساب، التوصيل فسلا.'
     )
   };
 }

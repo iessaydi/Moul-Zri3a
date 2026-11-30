@@ -107,7 +107,6 @@ address { font-style: normal; }
 .store-info h3 { font-size: 1.5rem; margin-bottom: 10px; }
 .store-info address { font-weight: 700; margin-bottom: 4px; }
 .store-info a { font-weight: 700; text-decoration: underline; }
-.store-info p { font-size: 1rem; margin: 12px 0 0; }
 .about-note { border-top: 1px solid var(--note-border); padding-top: 19px; font-weight: 700; }
 .about-note a { display: inline-block; margin-inline-start: 8px; text-decoration: underline; }
 
