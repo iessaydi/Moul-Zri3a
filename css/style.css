@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,700&display=swap');
 
 :root {
   --green: #173638;
@@ -103,6 +102,12 @@ body[dir="rtl"] .hero h1 { font-size: clamp(4.1rem, 7.2vw, 7.7rem); }
 .about-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 90px; align-items: start; }
 .about h2 { font-size: clamp(2.6rem, 4.6vw, 5rem); margin: 0; }
 .about p { font-size: 1.15rem; max-width: 540px; }
+address { font-style: normal; }
+.store-info { border-top: 1px solid var(--note-border); padding-block: 19px; margin-top: 24px; }
+.store-info h3 { font-size: 1.5rem; margin-bottom: 10px; }
+.store-info address { font-weight: 700; margin-bottom: 4px; }
+.store-info a { font-weight: 700; text-decoration: underline; }
+.store-info p { font-size: 1rem; margin: 12px 0 0; }
 .about-note { border-top: 1px solid var(--note-border); padding-top: 19px; font-weight: 700; }
 .about-note a { display: inline-block; margin-inline-start: 8px; text-decoration: underline; }
 

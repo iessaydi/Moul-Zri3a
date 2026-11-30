@@ -139,7 +139,13 @@ const THEME_KEY = 'moul-zri3a-theme';
 const DELIVERY_MINIMUM = 25;
 const DELIVERY_FEE = 5;
 const FREE_DELIVERY_THRESHOLD = 50;
-let language = new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'fr';
+// The public address of the site. Change it here if you get your own domain.
+const SITE_URL = 'https://moulzri3a.vercel.app';
+// Leave this as false. scripts/build.mjs changes it to true in the published copy,
+// which uses clean page addresses and the smaller WebP images made by the build.
+const IS_BUILD = false;
+const isArabicPath = /^\/ar(\/|$)/.test(location.pathname);
+let language = isArabicPath || new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'fr';
 let productQuantity = 1;
 let previousProductId = null;
 
@@ -147,7 +153,8 @@ const views = {
   home: document.querySelector('#home-view'),
   category: document.querySelector('#category-view'),
   product: document.querySelector('#product-view'),
-  basket: document.querySelector('#basket-view')
+  basket: document.querySelector('#basket-view'),
+  notFound: document.querySelector('#not-found-view')
 };
 const t = (french, arabic) => language === 'ar' ? arabic : french;
 const nameOf = (item) => item[language];
@@ -155,25 +162,28 @@ const sizeOf = (product) => product[language === 'ar' ? 'sizeAr' : 'sizeFr'];
 const money = (amount) => `${amount} ${language === 'ar' ? 'درهم' : 'MAD'}`;
 const categoryById = (id) => catalog.categories.find(item => item.id === id);
 const productById = (id) => catalog.products.find(item => item.id === id);
-const routeUrl = (params = {}) => {
-  const localPreview = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+// Public addresses: French at /..., Arabic at /ar/...
+const publicPath = (params = {}, lang = language) => {
   const path = params.category ? `/category/${encodeURIComponent(params.category)}`
     : params.product ? `/product/${encodeURIComponent(params.product)}`
       : params.basket ? '/basket'
         : params.section === 'categories' ? '/categories' : '/';
+  if (lang !== 'ar') return path;
+  return path === '/' ? '/ar' : `/ar${path}`;
+};
+const routeUrl = (params = {}, lang = language) => {
+  if (IS_BUILD) return publicPath(params, lang);
+  // Without a build (Live Server or opening the file), everything stays on index.html.
   const query = new URLSearchParams();
-  if (language === 'ar') query.set('lang', 'ar');
-  if (localPreview) {
-    Object.entries(params).forEach(([key, value]) => query.set(key, value));
-    const search = query.toString();
-    return search ? `?${search}` : './';
-  }
+  if (lang === 'ar') query.set('lang', 'ar');
+  Object.entries(params).forEach(([key, value]) => query.set(key, value));
   const search = query.toString();
-  return search ? `${path}?${search}` : path;
+  return search ? `?${search}` : './';
 };
 const categoryLink = (id) => routeUrl({category: id});
 const productLink = (id) => routeUrl({product: id});
-const imageOf = (product) => product.image || categoryById(product.category).image;
+const displayImage = (path) => encodeURI(IS_BUILD ? path.replace(/\.(png|jpe?g)$/i, '.webp') : path);
+const imageOf = (product) => displayImage(product.image || categoryById(product.category).image);
 const clampQuantity = (value) => Math.max(1, Math.min(99, Math.trunc(Number(value) || 1)));
 
 // The basket is kept in this browser. No customer accounts or server are needed.
@@ -272,13 +282,14 @@ function updateSharedText() {
   document.querySelector('#home-link').href = routeUrl();
   document.querySelector('#footer-home-link').href = routeUrl();
   document.querySelectorAll('#categories-link, #mobile-categories-link').forEach(link => { link.href = routeUrl({section: 'categories'}); });
-  document.querySelector('#categories-cta').href = routeUrl({section: 'categories'});
+  // Published pages only contain the view they need, so these links may be absent.
+  document.querySelectorAll('#categories-cta, #not-found-link').forEach(link => { link.href = routeUrl({section: 'categories'}); });
   document.querySelector('#basket-link').href = routeUrl({basket: '1'});
-  document.querySelector('#product-request-link').href = whatsappLink(t(
+  const productRequestLink = document.querySelector('#product-request-link');
+  if (productRequestLink) productRequestLink.href = whatsappLink(t(
     "Bonjour, je n'ai pas trouvé le produit que je cherche. Pouvez-vous me renseigner ?",
     'سلام، ما لقيتش المنتوج اللي كنقلب عليه. واش تقدروا تعاونوني؟'
   ));
-  document.querySelector('#language-button').textContent = language === 'fr' ? 'العربية' : 'Français';
   updateThemeButton();
   document.querySelector('#year').textContent = new Date().getFullYear();
   updateBasketCount();
@@ -293,6 +304,161 @@ function updateThemeButton() {
   button.setAttribute('aria-label', label);
   button.title = label;
 }
+function updateLanguageLink(params) {
+  const otherLanguage = language === 'fr' ? 'ar' : 'fr';
+  const link = document.querySelector('#language-button');
+  link.textContent = otherLanguage === 'ar' ? 'العربية' : 'Français';
+  link.href = routeUrl(params, otherLanguage);
+  link.lang = otherLanguage;
+  link.hreflang = otherLanguage;
+}
+
+// Everything search engines and link previews read: title, description, links and structured data.
+function setHeadTag(tag, key, value, attributes) {
+  let element = document.head.querySelector(`${tag}[${key}="${value}"]`);
+  if (!element) {
+    element = document.createElement(tag);
+    element.setAttribute(key, value);
+    document.head.append(element);
+  }
+  Object.entries(attributes).forEach(([name, content]) => element.setAttribute(name, content));
+}
+const absoluteUrl = (path) => new URL(encodeURI(path), `${SITE_URL}/`).href;
+// Some products share a name, so include the size when it has a number (50 g, 1 L...).
+const fullNameOf = (product) => /\d/.test(sizeOf(product)) ? `${nameOf(product)} ${sizeOf(product)}` : nameOf(product);
+
+function seoFor(view, params) {
+  const brand = t('Moul Zri3a', 'مول الزريعة');
+  if (view === 'category') {
+    const category = categoryById(params.category);
+    const products = catalog.products.filter(item => item.category === category.id);
+    const examples = [...new Set(products.map(nameOf))].slice(0, 4).join(t(', ', '، '));
+    const lowest = money(Math.min(...products.map(item => item.price)));
+    return {
+      title: `${nameOf(category)} - ${t('livraison à Salé', 'التوصيل فسلا')} - ${brand}`,
+      description: t(
+        `${nameOf(category)} dès ${lowest} chez Moul Zri3a : ${examples}... ${products.length} produits, livraison à Salé.`,
+        `${nameOf(category)} ابتداءً من ${lowest} عند مول الزريعة: ${examples}... ${products.length} منتوج، التوصيل فسلا.`
+      )
+    };
+  }
+  if (view === 'product') {
+    const product = productById(params.product);
+    const category = categoryById(product.category);
+    const price = money(product.price);
+    return {
+      title: `${fullNameOf(product)} ${t('à', 'بـ')} ${price} - ${nameOf(category)} - ${brand}`,
+      description: t(
+        `${fullNameOf(product)} à ${price} chez Moul Zri3a. Rayon ${nameOf(category)}. Commandez sur WhatsApp, livraison à Salé dès ${money(DELIVERY_MINIMUM)} de commande.`,
+        `${fullNameOf(product)} بـ ${price} عند مول الزريعة. ${nameOf(category)}. طلب عبر واتساب، التوصيل فسلا ابتداءً من ${money(DELIVERY_MINIMUM)} ديال الطلب.`
+      ),
+      image: product.image
+    };
+  }
+  if (view === 'basket') return {title: `${t('Panier', 'السلة')} - ${brand}`, description: t('Votre panier Moul Zri3a.', 'السلة ديالك عند مول الزريعة.'), noindex: true};
+  if (view === 'notFound') return {title: `${t('Page introuvable', 'الصفحة ما كايناش')} - ${brand}`, description: t('Cette page n’existe pas.', 'هاد الصفحة ما كايناش.'), noindex: true};
+  return {
+    title: t('Moul Zri3a - Zri3a, fruits secs, bonbons et snacks à Salé', 'مول الزريعة - زريعة، فواكه جافة، حلوى وسناكس فسلا'),
+    socialTitle: t('Moul Zri3a - La petite pause croquante, à la marocaine', 'مول الزريعة - التگرميلة اللي كتعجبنا، على الطريقة المغربية'),
+    description: t(
+      'Zri3a, fruits secs, bonbons, biscuits, chips, boissons et glaces chez Moul Zri3a à Salé. Commandez sur WhatsApp, livraison à Salé.',
+      'الزريعة، الفواكه الجافة، الحلوى، البسكويت، الشيبس، المشروبات والكلاص عند مول الزريعة فسلا. طلب عبر واتساب، التوصيل فسلا.'
+    )
+  };
+}
+
+// Structured data only repeats facts already shown on the site.
+function structuredData(view, params, url, seo) {
+  const storeId = `${SITE_URL}/#store`;
+  const websiteId = `${SITE_URL}/#website`;
+  if (view === 'home') return [
+    {
+      '@type': 'Store', '@id': storeId, name: 'Moul Zri3a', alternateName: 'مول الزريعة', url: `${SITE_URL}/`,
+      logo: absoluteUrl('assets/favicon.svg'), image: absoluteUrl('assets/social-preview.jpg'),
+      telephone: `+${WHATSAPP_NUMBER}`,
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: t('Rés. Halima 1, Imm. 19, Mag. 2', 'إقامة حليمة 1، عمارة 19، محل 2'),
+        addressLocality: t('Salé', 'سلا'), addressCountry: 'MA'
+      },
+      areaServed: {'@type': 'City', name: t('Salé', 'سلا')},
+      contactPoint: {'@type': 'ContactPoint', telephone: `+${WHATSAPP_NUMBER}`, contactType: 'customer service', availableLanguage: ['fr', 'ar']}
+    },
+    {
+      '@type': 'WebSite', '@id': websiteId, name: 'Moul Zri3a', alternateName: 'مول الزريعة',
+      url: `${SITE_URL}/`, inLanguage: ['fr', 'ar'], publisher: {'@id': storeId}
+    }
+  ];
+  if (view !== 'category' && view !== 'product') return [];
+
+  const product = view === 'product' ? productById(params.product) : null;
+  const category = categoryById(product ? product.category : params.category);
+  const trail = [
+    [t('Accueil', 'الرئيسية'), absoluteUrl(publicPath())],
+    [nameOf(category), absoluteUrl(publicPath({category: category.id}))]
+  ];
+  if (product) trail.push([fullNameOf(product), url]);
+  const breadcrumbs = {
+    '@type': 'BreadcrumbList',
+    itemListElement: trail.map(([name, item], index) => ({'@type': 'ListItem', position: index + 1, name, item}))
+  };
+  if (product) return [breadcrumbs, {
+    '@type': 'Product', '@id': `${url}#product`, name: fullNameOf(product), description: seo.description, url,
+    image: absoluteUrl(product.image || category.image), sku: product.id, category: nameOf(category),
+    offers: {'@type': 'Offer', url, price: product.price, priceCurrency: 'MAD', seller: {'@type': 'Organization', '@id': storeId, name: 'Moul Zri3a'}}
+  }];
+  return [breadcrumbs, {
+    '@type': 'CollectionPage', '@id': url, url, name: nameOf(category), description: seo.description,
+    inLanguage: language, isPartOf: {'@id': websiteId},
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: catalog.products.filter(item => item.category === category.id).map((item, index) => ({
+        '@type': 'ListItem', position: index + 1, name: fullNameOf(item), url: absoluteUrl(publicPath({product: item.id}))
+      }))
+    }
+  }];
+}
+
+function updateSeo(view, params) {
+  const seo = seoFor(view, params);
+  // /categories shows the homepage, so search engines should treat them as one page.
+  const pageParams = view === 'home' ? {} : params;
+  const url = absoluteUrl(publicPath(pageParams));
+  const socialTitle = seo.socialTitle || seo.title;
+  document.title = seo.title;
+  setHeadTag('meta', 'name', 'description', {content: seo.description});
+  setHeadTag('meta', 'name', 'robots', {content: seo.noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'});
+  document.head.querySelectorAll('link[rel="canonical"], link[rel="alternate"][hreflang]').forEach(link => link.remove());
+  if (!seo.noindex) {
+    setHeadTag('link', 'rel', 'canonical', {href: url});
+    [['fr', 'fr'], ['ar', 'ar'], ['x-default', 'fr']].forEach(([hreflang, lang]) => {
+      setHeadTag('link', 'hreflang', hreflang, {rel: 'alternate', href: absoluteUrl(publicPath(pageParams, lang))});
+    });
+  }
+  setHeadTag('meta', 'property', 'og:title', {content: socialTitle});
+  setHeadTag('meta', 'property', 'og:description', {content: seo.description});
+  setHeadTag('meta', 'property', 'og:url', {content: url});
+  setHeadTag('meta', 'property', 'og:locale', {content: t('fr_MA', 'ar_MA')});
+  setHeadTag('meta', 'property', 'og:locale:alternate', {content: t('ar_MA', 'fr_MA')});
+  setHeadTag('meta', 'name', 'twitter:title', {content: socialTitle});
+  setHeadTag('meta', 'name', 'twitter:description', {content: seo.description});
+  if (seo.image) {
+    setHeadTag('meta', 'property', 'og:image', {content: absoluteUrl(seo.image)});
+    setHeadTag('meta', 'property', 'og:image:alt', {content: fullNameOf(productById(params.product))});
+    setHeadTag('meta', 'name', 'twitter:image', {content: absoluteUrl(seo.image)});
+    // The fixed 1200 x 630 size only describes the default preview image.
+    document.head.querySelectorAll('meta[property="og:image:width"], meta[property="og:image:height"]').forEach(tag => tag.remove());
+  }
+  document.querySelector('#structured-data')?.remove();
+  const graph = structuredData(view, params, url, seo);
+  if (graph.length) {
+    const script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = 'structured-data';
+    script.textContent = JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c');
+    document.head.append(script);
+  }
+}
 function breadcrumb(parts) {
   return `<a href="${routeUrl()}">${t('Accueil', 'الرئيسية')}</a>${parts.map(part => `<span>/</span>${part}`).join('')}`;
 }
@@ -300,7 +466,7 @@ function productCard(product) {
   const quantity = readBasket().find(item => item.id === product.id)?.quantity || 0;
   return `<article class="product-card${quantity ? ' has-quantity' : ''}${product.category === 'drinks' ? ' image-fit-contain' : ''}" data-id="${product.id}">
     <a class="product-card-link" href="${productLink(product.id)}">
-      <img src="${imageOf(product)}" alt="${nameOf(categoryById(product.category))}" loading="lazy">
+      <img src="${imageOf(product)}" alt="${fullNameOf(product)}" loading="lazy">
       <span class="card-content"><h3>${nameOf(product)}</h3><p>${product[language === 'ar' ? 'listingAr' : 'listingFr'] || sizeOf(product)}</p></span>
     </a>
     <div class="price-line"><span>${money(product.price)}</span><span class="card-add-control">${quantity
@@ -314,7 +480,6 @@ function productCard(product) {
   </article>`;
 }
 function renderHome() {
-  document.title = 'Moul Zri3a';
   document.querySelector('#category-grid').innerHTML = catalog.categories.map(category => `
     <a class="category-tile" href="${categoryLink(category.id)}">
       <span class="category-icon" aria-hidden="true">${category.icon}</span>
@@ -325,7 +490,6 @@ function renderHome() {
 function renderCategory(id) {
   const category = categoryById(id);
   if (!category) return false;
-  document.title = `${nameOf(category)} — Moul Zri3a`;
   const products = catalog.products.filter(product => product.category === id);
   document.querySelector('#category-title').textContent = nameOf(category);
   document.querySelector('#category-description').textContent = category[language === 'ar' ? 'descriptionAr' : 'descriptionFr'];
@@ -334,7 +498,7 @@ function renderCategory(id) {
   categoryImage.removeAttribute('src');
   categoryImage.alt = category.image ? nameOf(category) : '';
   document.querySelector('.category-banner').classList.toggle('no-image', !category.image);
-  if (category.image) categoryImage.src = category.image;
+  if (category.image) categoryImage.src = displayImage(category.image);
   document.querySelector('#product-count').textContent = `${products.length} ${t('produits', 'منتوجات')}`;
   document.querySelector('#category-pills').innerHTML = catalog.categories.map(item =>
     `<a class="${item.id === id ? 'active' : ''}" href="${categoryLink(item.id)}">${nameOf(item)}</a>`
@@ -348,14 +512,13 @@ function renderProduct(id) {
   if (previousProductId !== id) productQuantity = 1;
   previousProductId = id;
   const category = categoryById(product.category);
-  document.title = `${nameOf(product)} — Moul Zri3a`;
   document.querySelector('#product-breadcrumb').innerHTML = breadcrumb([
     `<a href="${categoryLink(category.id)}">${nameOf(category)}</a>`,
     `<strong>${nameOf(product)}</strong>`
   ]);
   document.querySelector('#product-image').src = imageOf(product);
   document.querySelector('#product-image').classList.toggle('image-fit-contain', product.category === 'drinks');
-  document.querySelector('#product-image').alt = nameOf(product);
+  document.querySelector('#product-image').alt = fullNameOf(product);
   document.querySelector('#product-category').textContent = nameOf(category);
   document.querySelector('#product-title').textContent = nameOf(product);
   const productSize = document.querySelector('#product-size');
@@ -373,7 +536,6 @@ function renderProduct(id) {
   return true;
 }
 function renderBasket() {
-  document.title = `${t('Panier', 'السلة')} — Moul Zri3a`;
   document.querySelector('#basket-breadcrumb').innerHTML = breadcrumb([`<strong>${t('Panier', 'السلة')}</strong>`]);
   const items = readBasket();
   const list = document.querySelector('#basket-items');
@@ -388,7 +550,7 @@ function renderBasket() {
   list.innerHTML = items.map(item => {
     const product = productById(item.id);
     const total = itemTotal(product, item.quantity);
-    return `<div class="basket-line" data-id="${item.id}"><img src="${imageOf(product)}" alt="${nameOf(categoryById(product.category))}">
+    return `<div class="basket-line" data-id="${item.id}"><img src="${imageOf(product)}" alt="${fullNameOf(product)}">
       <div><h2><a href="${productLink(item.id)}">${nameOf(product)}</a></h2>
       <p>${sizeOf(product)} · ${money(product.price)}</p><div class="line-actions">
       <div class="quantity"><button type="button" data-action="basket-minus" aria-label="${t('Diminuer', 'نقص')}">−</button>
@@ -411,20 +573,38 @@ function renderBasket() {
     : t(`Minimum de commande pour la livraison : ${money(DELIVERY_MINIMUM)}.`, `الحد الأدنى للطلب والتوصيل هو ${money(DELIVERY_MINIMUM)}.`);
 }
 function route() {
-  const params = new URLSearchParams(location.search);
+  // Published pages use clean addresses; only the local preview reads pages from the query.
+  const params = new URLSearchParams(IS_BUILD ? '' : location.search);
   const categoryPath = location.pathname.match(/\/category\/([^/]+)\/?$/);
   const productPath = location.pathname.match(/\/product\/([^/]+)\/?$/);
   const categoryId = categoryPath ? decodeURIComponent(categoryPath[1]) : params.get('category');
   const productId = productPath ? decodeURIComponent(productPath[1]) : params.get('product');
-  const showBasket = location.pathname === '/basket' || params.has('basket');
-  const showCategories = location.pathname === '/categories' || params.get('section') === 'categories';
+  const path = location.pathname.replace(/^\/ar(?=\/|$)/, '').replace(/\/$/, '') || '/';
+  const showBasket = path === '/basket' || params.has('basket');
+  const showCategories = path === '/categories' || params.get('section') === 'categories';
+  const unknownPath = IS_BUILD && !['/', '/categories'].includes(path);
   updateSharedText();
   let selected = 'home';
-  if (categoryId && renderCategory(categoryId)) selected = 'category';
-  else if (productId && renderProduct(productId)) selected = 'product';
-  else if (showBasket) { renderBasket(); selected = 'basket'; }
-  else renderHome();
-  Object.entries(views).forEach(([name, element]) => { element.hidden = name !== selected; });
+  let pageParams = {};
+  if (categoryId) {
+    selected = renderCategory(categoryId) ? 'category' : 'notFound';
+    if (selected === 'category') pageParams = {category: categoryId};
+  } else if (productId) {
+    selected = renderProduct(productId) ? 'product' : 'notFound';
+    if (selected === 'product') pageParams = {product: productId};
+  } else if (showBasket) {
+    renderBasket();
+    selected = 'basket';
+    pageParams = {basket: '1'};
+  } else if (unknownPath) selected = 'notFound';
+  else {
+    renderHome();
+    if (showCategories) pageParams = {section: 'categories'};
+  }
+  updateLanguageLink(pageParams);
+  updateSeo(selected, pageParams);
+  // Published pages only contain their own view.
+  Object.entries(views).forEach(([name, element]) => { if (element) element.hidden = name !== selected; });
   if (showCategories) requestAnimationFrame(() => document.querySelector('#categories').scrollIntoView());
   else window.scrollTo(0, 0);
 }
@@ -480,15 +660,6 @@ document.querySelector('main').addEventListener('change', event => {
     const id = event.target.closest('[data-id]')?.dataset.id;
     if (id) { changeBasketQuantity(id, event.target.value); renderBasket(); }
   }
-});
-document.querySelector('#language-button').addEventListener('click', () => {
-  language = language === 'fr' ? 'ar' : 'fr';
-  const params = new URLSearchParams(location.search);
-  if (language === 'ar') params.set('lang', 'ar');
-  else params.delete('lang');
-  const search = params.toString();
-  history.replaceState(null, '', `${location.pathname}${search ? `?${search}` : ''}`);
-  route();
 });
 document.querySelector('#theme-button').addEventListener('click', () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

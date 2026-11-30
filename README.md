@@ -21,6 +21,22 @@ Use VS Code Live Server on `index.html`. Or run `python3 -m http.server 5500` fr
 
 Buy Now opens WhatsApp with one product and quantity. Add to basket saves multiple products locally in the browser. Confirm on WhatsApp opens a message with the names and quantities; the customer still taps Send. Replace example product details and prices before taking real orders.
 
+## Search engines (SEO)
+
+You still edit the same files. When you push, Vercel runs `npm run build` (`scripts/build.mjs`), which creates the published site in `dist/`:
+
+- a finished HTML page for every category and product, in French (`/product/...`) and Arabic (`/ar/product/...`);
+- `sitemap.xml` and `robots.txt`;
+- smaller WebP copies of the images. Keep adding normal PNG or JPG files to `assets/`.
+
+New products are included automatically. Titles, descriptions and structured data come from the catalog: see `seoFor()` and `structuredData()` in `js/main.js`. Google can show the catalog prices in search results, so keep them correct. Never edit `dist/`; it is replaced on every build.
+
+To build it on your computer: `npm install`, then `npm run build`. To open the result: `npx serve dist`.
+
+The store address appears in `index.html` (homepage and footer) and in `structuredData()` in `js/main.js`. If it changes, update all of them, and keep it identical to your Google Business Profile.
+
+If you move to your own domain, change `SITE_URL` in `js/main.js` and the `moulzri3a.vercel.app` links in `index.html`, then redirect the old address to the new one in Vercel.
+
 ## Photo sources
 
 The example photos are from Unsplash under its license. Hero: Brenan Greene; seeds and chips: Zulfahmi Al Ridhawi; candy: Mustafa akın; biscuits: Danielle Suijkerbuijk; ice cream: Martin Marek. Source pages:

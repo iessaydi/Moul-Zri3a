@@ -1,8 +1,19 @@
 {
-  "rewrites": [
-    { "source": "/category/:id", "destination": "/index.html" },
-    { "source": "/product/:id", "destination": "/index.html" },
-    { "source": "/basket", "destination": "/index.html" },
-    { "source": "/categories", "destination": "/index.html" }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/", "has": [{ "type": "query", "key": "category", "value": "(?<id>[a-z0-9-]+)" }], "destination": "/category/:id", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "product", "value": "(?<id>[a-z0-9-]+)" }], "destination": "/product/:id", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "basket" }], "destination": "/basket", "permanent": true },
+    { "source": "/", "has": [{ "type": "query", "key": "lang", "value": "ar" }], "destination": "/ar", "permanent": true },
+    { "source": "/:page(basket|categories)", "has": [{ "type": "query", "key": "lang", "value": "ar" }], "destination": "/ar/:page", "permanent": true },
+    { "source": "/:type(category|product)/:id", "has": [{ "type": "query", "key": "lang", "value": "ar" }], "destination": "/ar/:type/:id", "permanent": true }
+  ],
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }] }
   ]
 }
