@@ -132,7 +132,7 @@ const catalog = {
 };
 
 // WhatsApp configuration. Use the number without + or spaces.
-const WHATSAPP_NUMBER = '212769611475';
+const WHATSAPP_NUMBER = '212606688000';
 const WHATSAPP_CATALOG = `https://wa.me/c/${WHATSAPP_NUMBER}`;
 const BASKET_KEY = 'moul-zri3a-basket-v1';
 const THEME_KEY = 'moul-zri3a-theme';
