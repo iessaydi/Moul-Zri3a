@@ -190,7 +190,7 @@ const routeUrl = (params = {}, lang = language) => {
 };
 const categoryLink = (id) => routeUrl({category: id});
 const productLink = (id) => routeUrl({product: id});
-const displayImage = (path) => encodeURI(IS_BUILD ? path.replace(/\.(png|jpe?g)$/i, '.webp') : path);
+const displayImage = (path) => encodeURI(IS_BUILD ? `/${path.replace(/\.(png|jpe?g)$/i, '.webp')}` : path);
 const imageOf = (product) => displayImage(product.image || categoryById(product.category).image);
 const clampQuantity = (value) => Math.max(1, Math.min(99, Math.trunc(Number(value) || 1)));
 

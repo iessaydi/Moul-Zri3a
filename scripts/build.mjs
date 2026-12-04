@@ -99,6 +99,12 @@ async function renderPage(page) {
   const base = document.createElement('base');
   base.href = '/';
   document.head.querySelector('meta[charset]').after(base);
+  // Root-based file addresses, so recording tools such as Clarity load the styles on nested pages too.
+  document.querySelectorAll('link[href], script[src], img[src]').forEach(element => {
+    const attribute = element.hasAttribute('href') ? 'href' : 'src';
+    const value = element.getAttribute(attribute);
+    if (/^(css|js|assets)\//.test(value)) element.setAttribute(attribute, `/${value}`);
+  });
 
   const result = {title: document.title, canonical: document.querySelector('link[rel="canonical"]')?.href};
   const file = page === '/' ? 'index.html' : `${page.slice(1)}.html`;
