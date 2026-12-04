@@ -144,6 +144,14 @@ const SITE_URL = 'https://moulzri3a.vercel.app';
 // Leave this as false. scripts/build.mjs changes it to true in the published copy,
 // which uses clean page addresses and the smaller WebP images made by the build.
 const IS_BUILD = false;
+// Shop actions sent to Microsoft Clarity (filter recordings by them). Does nothing during the build.
+function track(name, tags = {}) {
+  try {
+    if (typeof window.clarity !== 'function') return;
+    window.clarity('event', name);
+    Object.entries(tags).forEach(([key, value]) => window.clarity('set', key, String(value)));
+  } catch {}
+}
 const isArabicPath = /^\/ar(\/|$)/.test(location.pathname);
 let language = isArabicPath || new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'fr';
 let productQuantity = 1;
@@ -591,10 +599,12 @@ function route() {
     if (selected === 'category') pageParams = {category: categoryId};
   } else if (productId) {
     selected = renderProduct(productId) ? 'product' : 'notFound';
+    if (selected === 'product') track('view_product', {product: productId});
     if (selected === 'product') pageParams = {product: productId};
   } else if (showBasket) {
     renderBasket();
     selected = 'basket';
+    track('view_basket', {basket_items: readBasket().length});
     pageParams = {basket: '1'};
   } else if (unknownPath) selected = 'notFound';
   else {
@@ -618,9 +628,9 @@ document.querySelector('main').addEventListener('click', event => {
     const id = button.closest('.product-card')?.dataset.id;
     if (!id) return;
     const quantity = readBasket().find(item => item.id === id)?.quantity || 0;
-    if (action === 'card-minus' && quantity <= 1) removeFromBasket(id);
+    if (action === 'card-minus' && quantity <= 1) { removeFromBasket(id); track('remove_from_basket', {product: id}); }
     else if (action === 'card-minus') changeBasketQuantity(id, quantity - 1);
-    else addToBasket(id, 1);
+    else { addToBasket(id, 1); track('add_to_basket', {product: id}); }
     updateProductCardControls(id);
   } else if (action === 'product-plus' || action === 'product-minus') {
     productQuantity = clampQuantity(productQuantity + (action === 'product-plus' ? 1 : -1));
@@ -629,23 +639,30 @@ document.querySelector('main').addEventListener('click', event => {
     const product = productById(button.dataset.id);
     const subtotal = itemTotal(product, productQuantity);
     if (!deliveryDetails(subtotal).eligible) {
+      track('below_minimum', {product: product.id});
       document.querySelector('#product-status').textContent = t(
         `Minimum de commande pour la livraison : ${money(DELIVERY_MINIMUM)}.`,
         `الحد الأدنى للطلب والتوصيل هو ${money(DELIVERY_MINIMUM)}.`
       );
       return;
     }
+    track('order_whatsapp', {order_type: 'buy_now', product: product.id, order_value_mad: subtotal});
     location.href = whatsappLink(buyNowMessage(product, productQuantity));
   } else if (action === 'add-basket') {
     addToBasket(button.dataset.id, productQuantity);
+    track('add_to_basket', {product: button.dataset.id});
     document.querySelector('#product-status').innerHTML = `${t('Ajouté au panier.', 'تزاد للسلة.')} <a href="${routeUrl({basket: '1'})}">${t('Voir le panier →', 'شوف السلة ←')}</a>`;
   } else if (action === 'confirm-order') {
-    if (readBasket().length) location.href = whatsappLink(basketMessage());
+    const items = readBasket();
+    if (items.length) {
+      track('order_whatsapp', {order_type: 'basket', basket_items: items.length, order_value_mad: basketTotal(items)});
+      location.href = whatsappLink(basketMessage());
+    }
   } else {
     const id = button.closest('[data-id]')?.dataset.id;
     if (!id) return;
     const current = readBasket().find(item => item.id === id)?.quantity || 1;
-    if (action === 'remove') removeFromBasket(id);
+    if (action === 'remove') { removeFromBasket(id); track('remove_from_basket', {product: id}); }
     if (action === 'basket-plus') changeBasketQuantity(id, current + 1);
     if (action === 'basket-minus') changeBasketQuantity(id, current - 1);
     renderBasket();
@@ -668,6 +685,8 @@ document.querySelector('#theme-button').addEventListener('click', () => {
   try { localStorage.setItem(THEME_KEY, theme); }
   catch (error) { console.warn('Unable to save theme preference.', error); }
 });
+document.querySelector('#language-button').addEventListener('click', () => track(language === 'fr' ? 'switch_to_arabic' : 'switch_to_french'));
+document.querySelectorAll('#whatsapp-catalog, #mobile-whatsapp-catalog').forEach(link => link.addEventListener('click', () => track('open_whatsapp_catalog')));
 window.addEventListener('popstate', route);
 const siteHeader = document.querySelector('.site-header');
 function updateStickyHeaderShadow() {
